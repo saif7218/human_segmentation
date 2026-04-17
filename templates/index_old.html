@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+    <title>Human Segmentation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            text-align: center;
+            background: #0d0d0d;
+            color: #e0e0e0;
+        }
+        h2 {
+            color: #ffffff;
+            font-weight: 300;
+            letter-spacing: 1px;
+        }
+        .upload-form {
+            background: #1a1a1a;
+            padding: 30px;
+            border-radius: 8px;
+            margin: 20px 0;
+            border: 1px solid #333;
+        }
+        input[type="file"] {
+            padding: 10px;
+            width: 100%;
+            margin: 10px 0;
+            background: #2a2a2a;
+            color: #fff;
+            border: 1px solid #444;
+            border-radius: 4px;
+        }
+        input[type="submit"] {
+            background: #333;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        input[type="submit"]:hover {
+            background: #555;
+        }
+        .result {
+            margin-top: 30px;
+        }
+        .result h3 {
+            color: #ccc;
+            font-weight: 400;
+        }
+        .result img {
+            max-width: 45%;
+            margin: 10px;
+            border: 2px solid #2a2a2a;
+            border-radius: 4px;
+            background: #1a1a1a;
+        }
+        .loading {
+            display: none;
+            color: #aaa;
+            font-size: 16px;
+            margin: 20px 0;
+        }
+        .switch-link {
+            margin-top: 20px;
+            font-size: 12px;
+        }
+        .switch-link a {
+            color: #666;
+            text-decoration: none;
+        }
+        .switch-link a:hover {
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+    <h2>Human Segmentation</h2>
+    <div class="upload-form">
+        <form method="post" action="/segment" enctype="multipart/form-data" id="uploadForm">
+            <input type="file" name="file" accept="image/*" required>
+            <br><br>
+            <input type="submit" value="Segment Image" onclick="showLoading()">
+        </form>
+        <div class="loading" id="loading">Processing... Please wait.</div>
+    </div>
+    {% if upload %}
+    <div class="result">
+        <h3>Results:</h3>
+        <img src="{{ url_for('static', filename='uploads/' + filename) }}" alt="Original">
+        <img src="{{ url_for('static', filename='results/' + filename.split('.')[0] + '.png') }}" alt="Mask">
+    </div>
+    {% endif %}
+    <div class="switch-link">
+        <a href="/">↩️ Switch to modern UI</a>
+    </div>
+    <script>
+        function showLoading() {
+            document.getElementById('loading').style.display = 'block';
+        }
+    </script>
+</body>
+</html>

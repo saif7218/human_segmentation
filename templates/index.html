@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Human Segmentation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+    <style>
+        :root {
+            --bg-deep: #09090b;
+            --bg-surface: #111114;
+            --bg-card: #18181c;
+            --bg-elevated: #222228;
+            --border: #2a2a32;
+            --border-hover: #3a3a44;
+            --text-primary: #f0f0f2;
+            --text-secondary: #9898a4;
+            --text-muted: #5c5c68;
+            --accent: #e8a849;
+            --accent-dim: rgba(232, 168, 73, 0.12);
+            --accent-glow: rgba(232, 168, 73, 0.25);
+            --danger: #e85454;
+            --success: #49c878;
+            --radius: 12px;
+            --radius-sm: 8px;
+            --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        *, *::before, *::after {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background: var(--bg-deep);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+            position: relative;
+        }
+
+        /* Atmospheric background layers */
+        .bg-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .bg-layer::before {
+            content: '';
+            position: absolute;
+            top: -40%;
+            left: -20%;
+            width: 80vw;
+            height: 80vw;
+            background: radial-gradient(circle, rgba(232, 168, 73, 0.04) 0%, transparent 65%);
+            animation: drift1 20s ease-in-out infinite;
+        }
+
+        .bg-layer::after {
+            content: '';
+            position: absolute;
+            bottom: -30%;
+            right: -15%;
+            width: 60vw;
+            height: 60vw;
+            background: radial-gradient(circle, rgba(100, 100, 140, 0.05) 0%, transparent 60%);
+            animation: drift2 25s ease-in-out infinite;
+        }
+
+        @keyframes drift1 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(8vw, 6vh) scale(1.1); }
+        }
+
+        @keyframes drift2 {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(-6vw, -8vh) scale(1.15); }
+        }
+
+        /* Grid pattern overlay */
+        .grid-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+            background-size: 60px 60px;
+            mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, black, transparent);
+        }
+
+        /* Noise texture */
+        .noise {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.35;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+            background-repeat: repeat;
+            background-size: 256px 256px;
+        }
+
+        .main-container {
+            position: relative;
+            z-index: 1;
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 60px 24px 80px;
+        }
+
+        /* Header */
+        header {
+            text-align: center;
+            margin-bottom: 48px;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 14px;
+            background: var(--accent-dim);
+            border: 1px solid rgba(232, 168, 73, 0.15);
+            border-radius: 100px;
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--accent);
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            margin-bottom: 20px;
+        }
+
+        .badge i {
+            font-size: 8px;
+        }
+
+        h1 {
+            font-size: clamp(32px, 5vw, 48px);
+            font-weight: 700;
+            letter-spacing: -1.5px;
+            line-height: 1.1;
+            margin-bottom: 14px;
+            background: linear-gradient(135deg, #f0f0f2 30%, #9898a4 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            font-size: 15px;
+            color: var(--text-secondary);
+            font-weight: 300;
+            max-width: 420px;
+            margin: 0 auto;
+            line-height: 1.6;
+        }
+
+        /* Upload Card */
+        .upload-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            transition: border-color var(--transition);
+        }
+
+        .upload-card:hover {
+            border-color: var(--border-hover);
+        }
+
+        .upload-card-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .upload-card-header i {
+            color: var(--text-muted);
+            font-size: 13px;
+        }
+
+        .upload-card-header span {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            letter-spacing: 0.3px;
+        }
+
+        .upload-body {
+            padding: 28px;
+        }
+
+        /* Drop zone */
+        .drop-zone {
+            position: relative;
+            border: 2px dashed var(--border);
+            border-radius: var(--radius-sm);
+            padding: 48px 24px;
+            text-align: center;
+            cursor: pointer;
+            transition: all var(--transition);
+            background: var(--bg-surface);
+            overflow: hidden;
+        }
+
+        .drop-zone::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 50%, var(--accent-dim), transparent 70%);
+            opacity: 0;
+            transition: opacity var(--transition);
+        }
+
+        .drop-zone.drag-over,
+        .drop-zone:hover {
+            border-color: var(--accent);
+            background: rgba(232, 168, 73, 0.03);
+        }
+
+        .drop-zone.drag-over::before,
+        .drop-zone:hover::before {
+            opacity: 1;
+        }
+
+        .drop-zone-icon {
+            position: relative;
+            z-index: 1;
+            width: 56px;
+            height: 56px;
+            margin: 0 auto 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            color: var(--text-muted);
+            font-size: 20px;
+            transition: all var(--transition);
+        }
+
+        .drop-zone:hover .drop-zone-icon,
+        .drop-zone.drag-over .drop-zone-icon {
+            color: var(--accent);
+            border-color: rgba(232, 168, 73, 0.3);
+            background: var(--accent-dim);
+            transform: translateY(-2px);
+        }
+
+        .drop-zone-text {
+            position: relative;
+            z-index: 1;
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .drop-zone-text strong {
+            color: var(--accent);
+            font-weight: 500;
+        }
+
+        .drop-zone-hint {
+            position: relative;
+            z-index: 1;
+            font-size: 12px;
+            color: var(--text-muted);
+        }
+
+        #fileInput {
+            display: none;
+        }
+
+        /* File preview bar */
+        .file-preview {
+            display: none;
+            align-items: center;
+            gap: 12px;
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+
+        .file-preview.visible {
+            display: flex;
+        }
+
+        .file-preview-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 6px;
+            background: var(--accent-dim);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--accent);
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        .file-preview-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .file-preview-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .file-preview-size {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .file-preview-remove {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            transition: all var(--transition);
+        }
+
+        .file-preview-remove:hover {
+            background: rgba(232, 84, 84, 0.1);
+            color: var(--danger);
+        }
+
+        /* Submit area */
+        .submit-area {
+            margin-top: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .model-info {
+            font-size: 12px;
+            color: var(--text-muted);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .model-info i {
+            font-size: 10px;
+            color: var(--success);
+        }
+
+        .btn-segment {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 28px;
+            background: var(--accent);
+            color: #09090b;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            letter-spacing: 0.3px;
+            transition: all var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-segment::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+            opacity: 0;
+            transition: opacity var(--transition);
+        }
+
+        .btn-segment:hover::before {
+            opacity: 1;
+        }
+
+        .btn-segment:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 8px 24px rgba(232, 168, 73, 0.25);
+        }
+
+        .btn-segment:active {
+            transform: translateY(0);
+        }
+
+        .btn-segment:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-segment i {
+            font-size: 13px;
+        }
+
+        /* Error message */
+        .error-msg {
+            display: none;
+            align-items: center;
+            gap: 10px;
+            margin-top: 16px;
+            padding: 12px 16px;
+            background: rgba(232, 84, 84, 0.08);
+            border: 1px solid rgba(232, 84, 84, 0.2);
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            color: var(--danger);
+        }
+
+        .error-msg.visible {
+            display: flex;
+        }
+
+        .error-msg i {
+            font-size: 14px;
+            flex-shrink: 0;
+        }
+
+        /* Loading overlay */
+        .loading-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(9, 9, 11, 0.85);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .loading-overlay.active {
+            display: flex;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .loader-ring {
+            width: 52px;
+            height: 52px;
+            border: 2px solid var(--border);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.9s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 400;
+            letter-spacing: 0.3px;
+        }
+
+        .loading-sub {
+            font-size: 12px;
+            color: var(--text-muted);
+            margin-top: -16px;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Results */
+        .results-section {
+            margin-top: 40px;
+            animation: slideUp 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .results-header {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .results-header-line {
+            flex: 1;
+            height: 1px;
+            background: linear-gradient(90deg, var(--border), transparent);
+        }
+
+        .results-header span {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            white-space: nowrap;
+        }
+
+        .results-header-line:last-child {
+            background: linear-gradient(270deg, var(--border), transparent);
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+
+        @media (max-width: 600px) {
+            .results-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .result-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            overflow: hidden;
+            transition: border-color var(--transition);
+        }
+
+        .result-card:hover {
+            border-color: var(--border-hover);
+        }
+
+        .result-card-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border);
+            background: var(--bg-surface);
+        }
+
+        .result-card-label .dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .result-card:first-child .dot {
+            background: var(--text-secondary);
+        }
+
+        .result-card:last-child .dot {
+            background: var(--accent);
+        }
+
+        .result-card-label span {
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+        }
+
+        .result-card-img-wrap {
+            padding: 12px;
+            background: var(--bg-surface);
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .result-card-img-wrap img {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 4px;
+            object-fit: contain;
+        }
+
+        /* Download button */
+        .actions-bar {
+            margin-top: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .btn-download {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 22px;
+            background: transparent;
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all var(--transition);
+            text-decoration: none;
+        }
+
+        .btn-download:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+            background: var(--accent-dim);
+        }
+
+        .btn-download i {
+            font-size: 12px;
+        }
+
+        /* Footer switch */
+        .footer-bar {
+            margin-top: 56px;
+            text-align: center;
+            padding-top: 24px;
+            border-top: 1px solid var(--border);
+        }
+
+        .footer-bar a {
+            font-size: 12px;
+            color: var(--text-muted);
+            text-decoration: none;
+            transition: color var(--transition);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .footer-bar a:hover {
+            color: var(--text-secondary);
+        }
+
+        /* Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.01ms !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Atmospheric background -->
+    <div class="bg-layer"></div>
+    <div class="grid-overlay"></div>
+    <div class="noise"></div>
+
+    <main class="main-container">
+        <header>
+            <div class="badge">
+                <i class="fa-solid fa-circle"></i>
+                U&sup2;-Net Model
+            </div>
+            <h1>Human Segmentation</h1>
+            <p class="subtitle">Upload a photo to extract a precise human foreground mask using deep salient object detection.</p>
+        </header>
+
+        <div class="upload-card">
+            <div class="upload-card-header">
+                <i class="fa-solid fa-image"></i>
+                <span>Image Upload</span>
+            </div>
+            <div class="upload-body">
+                <form method="post" action="/segment" enctype="multipart/form-data" id="uploadForm">
+                    <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Click or drag to upload an image">
+                        <div class="drop-zone-icon">
+                            <i class="fa-solid fa-cloud-arrow-up"></i>
+                        </div>
+                        <div class="drop-zone-text">
+                            Drop image here or <strong>browse</strong>
+                        </div>
+                        <div class="drop-zone-hint">
+                            PNG, JPG, WEBP &mdash; any resolution
+                        </div>
+                    </div>
+                    <input type="file" name="file" id="fileInput" accept="image/*" required>
+
+                    <div class="file-preview" id="filePreview">
+                        <div class="file-preview-icon">
+                            <i class="fa-solid fa-file-image"></i>
+                        </div>
+                        <div class="file-preview-info">
+                            <div class="file-preview-name" id="fileName"></div>
+                            <div class="file-preview-size" id="fileSize"></div>
+                        </div>
+                        <button type="button" class="file-preview-remove" id="removeFile" aria-label="Remove file">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+
+                    {% if error %}
+                    <div class="error-msg visible">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>Segmentation failed. Please try a different image.</span>
+                    </div>
+                    {% endif %}
+
+                    <div class="submit-area">
+                        <div class="model-info">
+                            <i class="fa-solid fa-circle"></i>
+                            CPU Inference Ready
+                        </div>
+                        <button type="submit" class="btn-segment" id="btnSegment" disabled>
+                            <i class="fa-solid fa-scissors"></i>
+                            Segment
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        {% if upload %}
+        <section class="results-section" aria-label="Segmentation results">
+            <div class="results-header">
+                <div class="results-header-line"></div>
+                <span>Results</span>
+                <div class="results-header-line"></div>
+            </div>
+
+            <div class="results-grid">
+                <div class="result-card">
+                    <div class="result-card-label">
+                        <div class="dot"></div>
+                        <span>Original</span>
+                    </div>
+                    <div class="result-card-img-wrap">
+                        <img src="{{ url_for('static', filename='uploads/' + filename) }}" alt="Original uploaded image">
+                    </div>
+                </div>
+                <div class="result-card">
+                    <div class="result-card-label">
+                        <div class="dot"></div>
+                        <span>Mask</span>
+                    </div>
+                    <div class="result-card-img-wrap">
+                        <img src="{{ url_for('static', filename='results/' + filename.split('.')[0] + '.png') }}" alt="Generated segmentation mask">
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions-bar">
+                <a class="btn-download" href="{{ url_for('static', filename='results/' + filename.split('.')[0] + '.png') }}" download>
+                    <i class="fa-solid fa-download"></i>
+                    Download Mask
+                </a>
+            </div>
+        </section>
+        {% endif %}
+
+        <div class="footer-bar">
+            <a href="/?old_ui=1">
+                <i class="fa-solid fa-arrow-left"></i>
+                Switch to classic UI
+            </a>
+        </div>
+    </main>
+
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+        <div class="loader-ring"></div>
+        <div class="loading-text">Segmenting image...</div>
+        <div class="loading-sub">u2net_cpu inference</div>
+    </div>
+
+    <script>
+        /* ---- DOM refs ---- */
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const filePreview = document.getElementById('filePreview');
+        const fileName = document.getElementById('fileName');
+        const fileSize = document.getElementById('fileSize');
+        const removeFile = document.getElementById('removeFile');
+        const btnSegment = document.getElementById('btnSegment');
+        const uploadForm = document.getElementById('uploadForm');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+
+        /* ---- Drop zone interactions ---- */
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type.startsWith('image/')) {
+                fileInput.files = files;
+                showFilePreview(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length > 0) {
+                showFilePreview(fileInput.files[0]);
+            }
+        });
+
+        function showFilePreview(file) {
+            fileName.textContent = file.name;
+            fileSize.textContent = formatBytes(file.size);
+            filePreview.classList.add('visible');
+            btnSegment.disabled = false;
+        }
+
+        removeFile.addEventListener('click', () => {
+            fileInput.value = '';
+            filePreview.classList.remove('visible');
+            btnSegment.disabled = true;
+        });
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 B';
+            const k = 1024;
+            const sizes = ['B', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+        }
+
+        /* ---- Form submit -> show loading overlay ---- */
+        uploadForm.addEventListener('submit', () => {
+            loadingOverlay.classList.add('active');
+        });
+
+        /* Hide overlay if user navigates back */
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted) {
+                loadingOverlay.classList.remove('active');
+            }
+        });
+    </script>
+</body>
+</html>
